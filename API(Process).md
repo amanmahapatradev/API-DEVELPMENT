@@ -43,6 +43,10 @@ pip freeze -> For see installation details
 3. Start the server with Auto-Reload:
    `uvicorn main:app --reload`
    *(Whenever you save changes in `main.py`, Uvicorn automatically reloads. You do NOT need to stop/start manually unless there's a fatal crash!)*
+
+   If the main.py file is laced inside the app folder the command for statrting the surver or run the code is 
+   `uvicorn app.main:app --reload` 
+
 4. To stop the server: Press `Ctrl + C`
 5. **Quick shortcut**: Run `.\run.bat` or `.\venv\Scripts\python -m uvicorn main:app --reload` directly without activating manually.
 
@@ -128,3 +132,19 @@ def create_post(payload: Post):
 
 **THE REQUIRED THINGS**
 POSTMAN 
+POSTGRESQL
+
+**Relational DB**
+--> MYSQL
+--> POSTGRESQL
+--> ORACLE
+--> SQL SERVER
+
+**NoSQL**
+--> MongoDB
+--> DynamoDM
+--> ORACLE
+--> SQL SERVER
+
+**PostgreSQL**
+-->pip install psycopg2 [install for looint and work with python and postgresql]

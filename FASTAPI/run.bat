@@ -1,4 +1,4 @@
 @echo off
 echo Starting FastAPI with Auto-Reload...
 call .\venv\Scripts\activate.bat
-uvicorn main:app --reload
+uvicorn app.main:app --reload
