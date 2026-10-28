@@ -10,7 +10,7 @@
             "database": "fastapi",
             "username": "postgres",
             "connectionTimeout": 30,
-            "password": "amanshankar@"
+            "password": "aman"
         }
     ]
 }

@@ -42,6 +42,7 @@ pip freeze -> For see installation details
    or `venv\Scripts\activate.bat` *(CMD)*
 3. Start the server with Auto-Reload:
    `uvicorn main:app --reload`
+   `uvicorn app.main:app --reload`
    *(Whenever you save changes in `main.py`, Uvicorn automatically reloads. You do NOT need to stop/start manually unless there's a fatal crash!)*
 
    If the main.py file is laced inside the app folder the command for statrting the surver or run the code is 
@@ -148,3 +149,8 @@ POSTGRESQL
 
 **PostgreSQL**
 -->pip install psycopg2 [install for looint and work with python and postgresql]
+
+**Sqlalchemy**
+--> for installing sqlalchemy --> pip install sqlalchemy
+--> for installing sqlalchemy-asyncio --> pip install sqlalchemy-asyncio
+--> for installing sqlalchemy-asyncio --> pip install sqlalchemy-asyncio
