@@ -1,8 +1,9 @@
 from fastapi.openapi.utils import status_code_ranges
-from typing import Optional
+from typing import Optional , List
 from fastapi import FastAPI, Response, status,HTTPException , Depends
 from fastapi.params import Body
 from pydantic import BaseModel
+from passlib import CryptContext
 from random import randrange
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 from . import models, schemas
 from .database import engine , get_db
 
+pwd_context = CryptContext(schemas=["bcrypt"], deprecated= "auto")
 models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
@@ -56,12 +58,12 @@ def root():
 #     print(posts)
 #     return {"data" : "successfull"}
 
-@app.get("/posts")
+@app.get("/posts", response_model= List[schemas.Post])
 def get_posts(db: Session = Depends(get_db)):
     # cursor.execute("""SELECT * FROM posts""")
     # posts = cursor.fetchall()
     posts = db.query(models.Post).all()
-    return {"data": posts}
+    return  posts
 
 # title str, condteny str
 # @app.post("/posts", status_code=status.HTTP_201_CREATED)
@@ -77,7 +79,7 @@ def get_posts(db: Session = Depends(get_db)):
 #     return {"data": "post"}
 #     # return {"new_post" : f"title {payload['title']} content:{payload['content']}"}
 
-@app.post("/posts", status_code=status.HTTP_201_CREATED)
+@app.post("/posts", status_code=status.HTTP_201_CREATED, response_model=schemas.Post)
 def create_posts(post: schemas.PostCreate, db: Session = Depends(get_db)):
 
     # cursor.execute(
@@ -97,14 +99,14 @@ def create_posts(post: schemas.PostCreate, db: Session = Depends(get_db)):
     db.add(new_post)
     db.commit()
     db.refresh(new_post)
-    return{"data": new_post}
+    return new_post
 
 @app.get("/posts/latest")
 def get_latest_post():
     post = my_posts[len(my_posts)-1]
-    return{"detail" : post}
+    return post
 
-@app.get("/posts/{id}")
+@app.get("/posts/{id}", response_model = schemas.Post)
 def get_post(id : int, db: Session = Depends(get_db)):
     # cursor.execute("""SELECT * FROM posts WHERE id= %s""", (str(id),))
     # post = cursor.fetchone()
@@ -112,7 +114,7 @@ def get_post(id : int, db: Session = Depends(get_db)):
 
     if not post:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"post with id: {id} was not found")
-    return {"post_detail": post}
+    return  post
 
 @app.delete("/posts/{id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_post(id : int, db: Session = Depends(get_db)):
@@ -143,7 +145,7 @@ def delete_post(id : int, db: Session = Depends(get_db)):
     return Response(status_code = status.HTTP_204_NO_CONTENT)
 
 
-@app.put("/posts/{id}")
+@app.put("/posts/{id}", response_model = schemas.Post)
 def update_post(id: int, updated_post: schemas.PostCreate, db: Session = Depends(get_db)):
 
     # cursor.execute("""UPDATE posts SET title = %s, content = %s, published = %s WHERE id = %s RETURNING *""", (post.title, post.content, post.published, str(id)))
@@ -171,4 +173,20 @@ def update_post(id: int, updated_post: schemas.PostCreate, db: Session = Depends
     post_query.update(updated_post.dict(), synchronize_session=False)
     db.commit()
 
-    return {"data" : post_query.first()}
+    return post_query.first()
+
+@app.post("/users", status_code=status.HTTP_201_CREATED, response_model=schemas.UsersOut)
+def create_user(user: schemas.UsersCreate , db: Session = Depends(get_db)):
+    user_exists = db.query(models.User).filter(models.User.email == user.email).first()
+    if user_exists:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"User with email '{user.email}' already exists"
+        )
+
+    new_user = models.User(**user.dict())
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    return new_user

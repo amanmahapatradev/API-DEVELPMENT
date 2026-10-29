@@ -154,3 +154,97 @@ POSTGRESQL
 --> for installing sqlalchemy --> pip install sqlalchemy
 --> for installing sqlalchemy-asyncio --> pip install sqlalchemy-asyncio
 --> for installing sqlalchemy-asyncio --> pip install sqlalchemy-asyncio
+
+**For Hashing and Security Purpose (Passlib & Bcrypt)**
+--> `pip install "passlib[bcrypt]"`
+--> `pip install bcrypt`
+
+### 1. Overview & Purpose
+- **Never store plain text passwords** in the database.
+- **Hashing** is a one-way irreversible cryptographic transformation.
+- `bcrypt` automatically generates and appends salt to prevent rainbow table attacks.
+
+---
+
+### 2. Password Hashing & Verification Flow
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as "User / Client"
+    participant API as "FastAPI (/users)"
+    participant Hash as "Passlib (bcrypt)"
+    participant DB as "PostgreSQL DB"
+
+    Note over Client, DB: 1. Registration Flow (Hashing)
+    Client->>API: Send plain password ("password123")
+    API->>Hash: pwd_context.hash("password123")
+    Hash-->>API: Returns hash string ("$2b$12$e8x...")
+    API->>DB: Save user with hashed password
+
+    Note over Client, DB: 2. Login Flow (Verification)
+    Client->>API: Send plain password ("password123")
+    API->>DB: Fetch user by email
+    DB-->>API: Returns user record with stored hash
+    API->>Hash: pwd_context.verify("password123", stored_hash)
+    Hash-->>API: True (Match) or False (Invalid)
+    API-->>Client: 200 OK + JWT Token or 403 Forbidden
+```
+
+---
+
+### 3. Utility Setup Structure (`app/utils.py`)
+Create a reusable helper module for hashing and verification:
+
+```python
+from passlib.context import CryptContext
+
+# Configure default hashing algorithm (bcrypt)
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def hash(password: str) -> str:
+    """Hash a plain text password"""
+    return pwd_context.hash(password)
+
+def verify(plain_password: str, hashed_password: str) -> bool:
+    """Verify a plain password against the stored hash"""
+    return pwd_context.verify(plain_password, hashed_password)
+```
+
+---
+
+### 4. Implementation in Endpoint (`app/main.py`)
+```python
+from . import utils
+
+@app.post("/users", status_code=status.HTTP_201_CREATED, response_model=schemas.UsersOut)
+def create_user(user: schemas.UsersCreate, db: Session = Depends(get_db)):
+    # 1. Check if user already exists
+    user_exists = db.query(models.User).filter(models.User.email == user.email).first()
+    if user_exists:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"User with email '{user.email}' already exists"
+        )
+
+    # 2. Hash the incoming plain password
+    hashed_password = utils.hash(user.password)
+    user.password = hashed_password
+
+    # 3. Store user with hashed password
+    new_user = models.User(**user.dict())
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    return new_user
+```
+
+---
+
+### 5. Quick Reference Summary Table
+| Task | Function | Example Input | Example Output |
+| :--- | :--- | :--- | :--- |
+| **Hash password** | `pwd_context.hash(password)` | `"mypassword123"` | `"$2b$12$e8x...h9J"` |
+| **Verify password** | `pwd_context.verify(plain, hash)` | `("mypassword123", "$2b$12$...")` | `True` / `False` |
+
+
