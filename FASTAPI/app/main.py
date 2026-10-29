@@ -3,7 +3,7 @@ from typing import Optional , List
 from fastapi import FastAPI, Response, status,HTTPException , Depends
 from fastapi.params import Body
 from pydantic import BaseModel
-from passlib import CryptContext
+from passlib.context import CryptContext
 from random import randrange
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from . import models, schemas
 from .database import engine , get_db
 
-pwd_context = CryptContext(schemas=["bcrypt"], deprecated= "auto")
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
@@ -177,12 +177,17 @@ def update_post(id: int, updated_post: schemas.PostCreate, db: Session = Depends
 
 @app.post("/users", status_code=status.HTTP_201_CREATED, response_model=schemas.UsersOut)
 def create_user(user: schemas.UsersCreate , db: Session = Depends(get_db)):
-    user_exists = db.query(models.User).filter(models.User.email == user.email).first()
-    if user_exists:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"User with email '{user.email}' already exists"
-        )
+
+    # Hash the password -> user.password
+    hashed_password = pwd_context.hash(user.password)
+    user.password = hashed_password
+
+    # user_exists = db.query(models.User).filter(models.User.email == user.email).first()
+    # if user_exists:
+    #     raise HTTPException(
+    #         status_code=status.HTTP_400_BAD_REQUEST,
+    #         detail=f"User with email '{user.email}' already exists"
+    #     )
 
     new_user = models.User(**user.dict())
     db.add(new_user)
