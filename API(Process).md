@@ -157,7 +157,7 @@ POSTGRESQL
 
 **For Hashing and Security Purpose (Passlib & Bcrypt)**
 --> `pip install "passlib[bcrypt]"`
---> `pip install bcrypt`
+--> `pip install bcrypt==4.0.1` *(Note: pinned to 4.0.1 because bcrypt >= 4.1.0 changed internal attributes used by passlib)*
 
 ### 1. Overview & Purpose
 - **Never store plain text passwords** in the database.
