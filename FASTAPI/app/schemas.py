@@ -31,3 +31,7 @@ class UsersOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+class Userlogin(BaseModel):
+    email: EmailStr
+    password: str
