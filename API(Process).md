@@ -247,4 +247,138 @@ def create_user(user: schemas.UsersCreate, db: Session = Depends(get_db)):
 | **Hash password** | `pwd_context.hash(password)` | `"mypassword123"` | `"$2b$12$e8x...h9J"` |
 | **Verify password** | `pwd_context.verify(plain, hash)` | `("mypassword123", "$2b$12$...")` | `True` / `False` |
 
+---
+
+**JWT Authentication & Token Handling (python-jose)**
+--> `pip install python-jose[cryptography]`
+
+### 1. Overview & Purpose
+- **JWT (JSON Web Token)**: A compact, URL-safe means of representing claims between two parties.
+- Used to keep users **authenticated** without storing session state on the server (Stateless Authentication).
+- **`python-jose`**: The Python library used to **encode (create)**, **decode (read)**, and **verify** JWT tokens.
+- **`[cryptography]` extra**: Provides the high-performance native cryptographic backend for encryption and signature verification.
+
+---
+
+### 2. Anatomy of a JWT Token
+A JWT consists of 3 Base64URL-encoded parts separated by dots (`.`):
+`Header.Payload.Signature`
+
+1. **Header**: Specifies the token type (`JWT`) and the signing algorithm (e.g., `HS256`).
+2. **Payload (Claims)**: Contains the data being transmitted (e.g., `user_id`, `exp` expiration timestamp).
+3. **Signature**: Created by hashing `(Header + Payload)` with a private `SECRET_KEY`. Guarantees the token has not been tampered with.
+
+---
+
+### 3. JWT Authentication Flow
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as "Client (Postman / Frontend)"
+    participant API as "FastAPI (/login)"
+    participant TokenHelper as "python-jose (oauth2.py)"
+    participant Protected as "Protected Route (/posts)"
+
+    Note over Client, TokenHelper: Step 1: Login & Token Generation
+    Client->>API: POST /login (email, password)
+    API->>API: Verify user credentials
+    API->>TokenHelper: create_access_token(data={"user_id": user.id})
+    TokenHelper->>TokenHelper: jwt.encode(payload, SECRET_KEY, algorithm=HS256)
+    TokenHelper-->>API: Returns signed JWT string
+    API-->>Client: 200 OK {"access_token": "eyJh...", "token_type": "bearer"}
+
+    Note over Client, Protected: Step 2: Accessing Protected Routes
+    Client->>Protected: GET /posts (Header: Authorization: Bearer eyJh...)
+    Protected->>TokenHelper: verify_access_token(token)
+    TokenHelper->>TokenHelper: jwt.decode(token, SECRET_KEY, algorithms=[HS256])
+    TokenHelper-->>Protected: Returns payload / user_id
+    Protected-->>Client: 200 OK + User's Posts Data
+```
+
+---
+
+### 4. JWT Helper Setup (`app/oauth2.py`)
+```python
+from jose import JWTError, jwt
+from datetime import datetime, timedelta
+from fastapi import Depends, status, HTTPException
+from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy.orm import Session
+from . import schemas, database, models
+
+# URL endpoint where the client logs in to obtain a token
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
+
+# 1. SECRET_KEY (Keep secret! In production store in .env)
+# 2. ALGORITHM to sign the token
+# 3. EXPIRATION_TIME for token validity
+SECRET_KEY = "your_super_secret_key_here"  # e.g., openssl rand -hex 32
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
+
+def create_access_token(data: dict):
+    """Encodes and returns a signed JWT access token with an expiration time"""
+    to_encode = data.copy()
+    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    to_encode.update({"exp": expire})
+
+    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return encoded_jwt
+
+def verify_access_token(token: str, credentials_exception):
+    """Decodes token, validates signature, and extracts user payload"""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        id: str = payload.get("user_id")
+
+        if id is None:
+            raise credentials_exception
+        token_data = schemas.TokenData(id=id)
+    except JWTError:
+        raise credentials_exception
+
+    return token_data
+
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(database.get_db)):
+    """Dependency that locks down routes, extracts and verifies current user"""
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    token_data = verify_access_token(token, credentials_exception)
+    user = db.query(models.User).filter(models.User.id == token_data.id).first()
+    return user
+```
+
+---
+
+### 5. Implementation in Protected Routes
+```python
+# Protecting an endpoint: Simply add Depends(oauth2.get_current_user)
+@router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Post)
+def create_posts(
+    post: schemas.PostCreate, 
+    db: Session = Depends(get_db), 
+    current_user: models.User = Depends(oauth2.get_current_user)
+):
+    # Only authenticated users can reach this code
+    print(f"Post created by user ID: {current_user.id}")
+    new_post = models.Post(owner_id=current_user.id, **post.dict())
+    db.add(new_post)
+    db.commit()
+    db.refresh(new_post)
+    return new_post
+```
+
+---
+
+### 6. Quick Reference Summary Table
+| Operation | Method / Syntax | Description |
+| :--- | :--- | :--- |
+| **Encode Token** | `jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)` | Creates a signed JWT string containing data & expiration |
+| **Decode & Verify** | `jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])` | Verifies signature & expiration; unpacks payload |
+| **Catch Token Errors** | `except JWTError:` | Catches invalid signatures, expired tokens, or tampered tokens |
+
+
 
