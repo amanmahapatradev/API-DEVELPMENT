@@ -1,1 +1,2 @@
-select * FROM users;
+DELETE FROM users where id = 17;
+SELECT * FROM posts;
